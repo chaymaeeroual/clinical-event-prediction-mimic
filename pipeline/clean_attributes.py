@@ -17,10 +17,10 @@ def clean_transfers(transfers, admissions):
 # print(transfers_clean)  
 
 
-def clean_microbiologyevents(microbiologyevents, transfers, admissions):
+def clean_labevents(labevents, transfers, admissions):
     patients_ed = set(transfers[transfers["eventtype"] == "ED"]["subject_id"])
     
-    orphelins = microbiologyevents[microbiologyevents["hadm_id"].isnull()]
+    orphelins = labevents[labevents["hadm_id"].isnull()]
     orphelins_ed = orphelins[orphelins["subject_id"].isin(patients_ed)]
     orphelins_hors_ed = orphelins[~orphelins["subject_id"].isin(patients_ed)]
     
@@ -30,14 +30,14 @@ def clean_microbiologyevents(microbiologyevents, transfers, admissions):
     sans_aucun_sejour = patients_hors_ed - patients_avec_sejour
     
     if sans_aucun_sejour:
-        raise ValueError(f"microbiologyevents : {len(sans_aucun_sejour)} patients sans aucun séjour connu")
+        raise ValueError(f"labevents : {len(sans_aucun_sejour)} patients sans aucun séjour connu")
     
-    cleaned_microbiologyevents = microbiologyevents[microbiologyevents["hadm_id"].notnull()]
-    print(f"microbiologyevents nettoyés : {len(cleaned_microbiologyevents)} sur {len(microbiologyevents)}")
+    cleaned_labevents = labevents[labevents["hadm_id"].notnull()]
+    print(f"labevents nettoyés : {len(cleaned_labevents)} sur {len(labevents)}")
     print(f"  → {len(orphelins_ed)} lignes ED, {len(orphelins_hors_ed)} lignes ambulatoires (patient avec séjour ailleurs)")
-    return cleaned_microbiologyevents
-# microbiologyevents_clean = clean_microbiologyevents(microbiologyevents, transfers, admissions)
-# print(microbiologyevents_clean)  
+    return cleaned_labevents
+# labevents_clean = clean_labevents(labevents, transfers, admissions)
+# print(labevents_clean)  
 
 
 def clean_emar(emar, transfers):
@@ -62,5 +62,3 @@ def clean_emar(emar, transfers):
     print(f"emar nettoyés : {len(cleaned_emar)} sur {len(emar)}")
     print(f"Vérifié : tous les patients ont au moins un médicament identifié")
     return cleaned_emar
-# emar_clean = clean_emar(emar, transfers)
-# print(emar_clean)

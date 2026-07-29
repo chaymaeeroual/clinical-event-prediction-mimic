@@ -124,14 +124,14 @@ def check_validity_hcpcsevents(df):
 
 
 
-# microbiologyevents
-def check_uniqueness_microbiologyevents(df):
-    check_uniqueness(df,["microevent_id","subject_id","micro_specimen_id"],"microbiologyevents")
-def check_completness_microbiologyevents(df):
-    check_completness(df,["microevent_id","subject_id","micro_specimen_id","chartdate","spec_itemid","spec_type_desc","test_itemid","test_name"],"microbiologyevents")
-def check_validity_microbiologyevents(df):
-    if df["chartdate"].dtype != "datetime64[ns]":
-        raise ValueError("chartdate:ne convient pas ")
+# labevents
+def check_uniqueness_labevents(df):
+    check_uniqueness(df,["subject_id"],"labevents")
+def check_completness_labevents(df):
+    check_completness(df,["subject_id","itemid","valuenum","ref_range_lower","ref_range_upper","test_name"],"labevents")
+def check_validity_labevents(df):
+    if df["charttime"].dtype != "datetime64[ns]":
+        raise ValueError("charttime:ne convient pas ")
     print("validity:check")
 
 
@@ -210,7 +210,7 @@ def run_data_quality():
   diagnoses_icd =tables["diagnoses_icd"]
   emar = tables["emar"]
   hcpcsevents = tables["hcpcsevents"]   
-  microbiologyevents = tables["microbiologyevents"]
+  labevents= tables["labevents"]
   patients = tables["patients"]
   prescriptions = tables["prescriptions"]
   procedures_icd = tables["procedures_icd"]
@@ -243,9 +243,9 @@ def run_data_quality():
   check_completness_hcpcsevents(hcpcsevents)
   check_validity_hcpcsevents(hcpcsevents)
 
-  check_uniqueness_microbiologyevents(microbiologyevents)
-  check_completness_microbiologyevents(microbiologyevents)
-  check_validity_microbiologyevents(microbiologyevents)
+  check_uniqueness_labevents(labevents)
+  check_completness_labevents(labevents)
+  check_validity_labevents(labevents)
 
   check_uniqueness_patients(patients)
   check_completesse_patients(patients)

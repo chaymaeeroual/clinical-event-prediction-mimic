@@ -46,7 +46,7 @@ def check_all_cross_table():
     services = tables["services"]
     emar_clean = tables["emar_cleann"]
     hcpcsevents = tables["hcpcsevents"]
-    microbiologyevents_clean = tables["microbiologyevents_cleann"]
+    labevents_clean = tables["labevents_cleann"]
     check_integrity_sql(admissions, patients, "subject_id", "admissions", "patients")
     check_integrity_sql(diagnoses_icd, admissions, "hadm_id", "diagnoses_icd", "admissions")
     check_integrity_sql(diagnoses_icd, patients, "subject_id", "diagnoses_icd", "patients")
@@ -56,7 +56,7 @@ def check_all_cross_table():
     check_integrity_sql(services, admissions, "hadm_id", "services", "admissions")
     check_integrity_sql(emar_clean, admissions, "hadm_id", "emar", "admissions")  # brut, sans nettoyage
     check_integrity_sql(hcpcsevents, admissions, "hadm_id", "hcpcsevents", "admissions")
-    check_integrity_sql(microbiologyevents_clean, admissions, "hadm_id", "microbiologyevents", "admissions")
+    check_integrity_sql(labevents_clean, admissions, "hadm_id", "labevents", "admissions")
     check_integrity_sql_double_key(diagnoses_icd, d_icd_diagnoses, ["icd_code", "icd_version"], "diagnoses_icd", "d_icd_diagnoses")
     check_integrity_sql_double_key(procedures_icd, d_icd_procedures, ["icd_code", "icd_version"], "procedures_icd", "d_icd_procedures")
 
