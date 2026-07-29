@@ -26,9 +26,19 @@ for (subject_id, hadm_id), group in grouped:
     first = group.sort_values("intime").iloc[0]
     row["first_careunit"] = first["careunit"]
 
-    # Dernière unité de soins
-    last = group.sort_values("outtime").iloc[-1]
-    row["last_careunit"] = last["careunit"]
+    # Dernière unité de soins (ignorer discharge et careunit vide)
+    valid_last = (
+        group[
+            (group["eventtype"] != "discharge") &
+            (group["careunit"].notna())
+        ]
+        .sort_values("outtime")
+    )
+
+    if not valid_last.empty:
+        row["last_careunit"] = valid_last.iloc[-1]["careunit"]
+    else:
+        row["last_careunit"] = pd.NA
 
     # Durée totale des transferts (jours)
     duration = (
@@ -47,5 +57,8 @@ transfer_features.to_csv(
     index=False
 )
 
-print(transfer_features.head())
-print(transfer_features.info())
+# print(transfer_features.head())
+# print(transfer_features.info())
+
+# print("\nEvent types :")
+# print(transfers["eventtype"].value_counts(dropna=False))
