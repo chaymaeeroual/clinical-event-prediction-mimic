@@ -106,7 +106,7 @@ hospital_features[object_columns] = hospital_features[
 
 # Sauvegarde
 
-# hospital_features.to_csv(
-#     "data/features/hospital_features.csv",
-#     index=False
-# )
+hospital_features.to_csv(
+    "data/features/hospital_features.csv",
+    index=False
+)

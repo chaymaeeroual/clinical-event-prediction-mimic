@@ -35,7 +35,8 @@ def create_procedure_features(procedures_icd, procedure_groups):
 
 
         for feature_name, codes in procedure_groups.items():
-
+            if feature_name in ["dialysis", "mechanical_ventilation"]:
+                continue
             has_feature = int(
                 any(code in unique_codes for code in codes)
             )

@@ -4,55 +4,51 @@ from pathlib import Path
 
 from tables import tables_cleaning
 
-# ==========================
-# Chemins
-# ==========================
+# =====================================================
+# Paths
+# =====================================================
 
 BASE_DIR = Path(__file__).resolve().parent
-
 MAPPING_DIR = BASE_DIR / "mapping"
 
-# ==========================
-# Chargement des dictionnaires
-# ==========================
+# =====================================================
+# Load mappings
+# =====================================================
 
 with open(MAPPING_DIR / "procedure_groups.json", "r") as f:
     PROCEDURE_GROUPS = json.load(f)
 
-with open(MAPPING_DIR / "medication_groups.json", "r") as f:
-    MEDICATION_GROUPS = json.load(f)
-
-# ==========================
-# Chargement des données
-# ==========================
+# =====================================================
+# Load data
+# =====================================================
 
 data = tables_cleaning()
 
-admissions = data["admissions"]
-transfers_cleann = data["transfers_cleann"]
-procedures = data["procedures_icd"]
-prescriptions = data["prescriptions"]
+admissions = data["admissions"].copy()
+transfers = data["transfers_cleann"].copy()
+procedures = data["procedures_icd"].copy()
 
-
-# 
-# Conversion des dates
+# =====================================================
+# Datetime conversion
+# =====================================================
 
 admissions["admittime"] = pd.to_datetime(admissions["admittime"])
 admissions["dischtime"] = pd.to_datetime(admissions["dischtime"])
 admissions["deathtime"] = pd.to_datetime(admissions["deathtime"])
 
-transfers_cleann["intime"] = pd.to_datetime(transfers_cleann["intime"])
+transfers["intime"] = pd.to_datetime(transfers["intime"])
+transfers["outtime"] = pd.to_datetime(transfers["outtime"])
 
 procedures["chartdate"] = pd.to_datetime(procedures["chartdate"])
 
-prescriptions["starttime"] = pd.to_datetime(
-    prescriptions["starttime"]
-)
+# =====================================================
+# Event list
+# =====================================================
 
 events = []
 
 # =====================================================
-# 1 HOSPITAL ADMISSION
+# 1 Hospital Admission
 # =====================================================
 
 for _, row in admissions.iterrows():
@@ -69,7 +65,7 @@ for _, row in admissions.iterrows():
         })
 
 # =====================================================
-# 2 ICU ADMISSION
+# 2 ICU Stay Start
 # =====================================================
 
 ICU_KEYWORDS = [
@@ -83,25 +79,35 @@ ICU_KEYWORDS = [
     "PICU"
 ]
 
-for _, row in transfers_cleann.iterrows():
+icu_events = transfers[
+    transfers["careunit"]
+    .fillna("")
+    .str.upper()
+    .apply(
+        lambda x: any(keyword in x for keyword in ICU_KEYWORDS)
+    )
+]
 
-    careunit = str(row["careunit"]).upper()
+icu_events = (
+    icu_events
+    .sort_values("intime")
+    .groupby(["subject_id", "hadm_id"], as_index=False)
+    .first()
+)
 
-    if any(keyword in careunit for keyword in ICU_KEYWORDS):
+for _, row in icu_events.iterrows():
 
-        if pd.notna(row["intime"]):
+    events.append({
 
-            events.append({
+        "subject_id": row["subject_id"],
+        "hadm_id": row["hadm_id"],
+        "clinical_event": "ICU_STAY_START",
+        "clinical_event_time": row["intime"]
 
-                "subject_id": row["subject_id"],
-                "hadm_id": row["hadm_id"],
-                "clinical_event": "ICU_ADMISSION",
-                "clinical_event_time": row["intime"]
-
-            })
+    })
 
 # =====================================================
-# 3 DIALYSIS START
+# 3 Dialysis Start
 # =====================================================
 
 dialysis = procedures[
@@ -131,7 +137,7 @@ for _, row in dialysis.iterrows():
     })
 
 # =====================================================
-# 4 MECHANICAL VENTILATION START
+# 4 Mechanical Ventilation Start
 # =====================================================
 
 ventilation = procedures[
@@ -163,7 +169,7 @@ for _, row in ventilation.iterrows():
     })
 
 # =====================================================
-# 5 HOSPITAL DEATH
+# 5 Hospital Death
 # =====================================================
 
 death = admissions[
@@ -182,7 +188,7 @@ for _, row in death.iterrows():
     })
 
 # =====================================================
-# 6 HOSPITAL DISCHARGE
+# 6 Hospital Discharge
 # =====================================================
 
 discharge = admissions[
@@ -200,7 +206,9 @@ for _, row in discharge.iterrows():
 
     })
 
-
+# =====================================================
+# Create DataFrame
+# =====================================================
 
 events = pd.DataFrame(events)
 
@@ -214,12 +222,20 @@ events = events.sort_values(
 
 events["event_order"] = (
     events.groupby(["subject_id", "hadm_id"])
-          .cumcount() + 1
+    .cumcount() + 1
 )
+
+# =====================================================
+# Save
+# =====================================================
 
 print(events.head())
 
+print("\nEvent counts:")
 print(events["clinical_event"].value_counts())
+
+print("\nMissing values:")
+print(events.isnull().sum())
 
 events.to_csv(
     "data/events/events.csv",
