@@ -18,7 +18,6 @@ CATEGORICAL_COLUMNS = [
     "first_service",
     "last_service",
     "primary_hcpcs",
-    "primary_diagnosis",
     "clinical_event"
 ]
 
@@ -41,14 +40,12 @@ NUMERICAL_COLUMNS = [
     "nb_renal_function_tests",
     "nb_electrolytes_tests",
     "nb_hematology_tests",
-    "nb_coagulation_tests"  
+    "nb_coagulation_tests" , 
     "nb_liver_function_tests",
     "nb_infection_tests",
     "nb_metabolism_tests",    
     "nb_hcpcs",
-    "event_order",
-    "nb_transfers",
-    "total_transfer_duration"
+    "event_order"
 ]
 
 # Colonnes binaires
@@ -86,3 +83,8 @@ BINARY_COLUMNS = [
     "steroids_prescription",
     "gender"
 ]
+TIMEGAN_COLUMNS = (
+    NUMERICAL_COLUMNS
+    + BINARY_COLUMNS
+    + CATEGORICAL_COLUMNS
+)

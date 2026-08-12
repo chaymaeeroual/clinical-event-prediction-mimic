@@ -1,0 +1,2 @@
+real_sequences,synthetic_sequences,sequence_length,features,real_mean_length,synthetic_mean_length,global_mean_difference,global_std_difference,feature_mean_error,feature_max_mean_error,feature_std_error,correlation_error,temporal_error,event_error,quality_score
+154,154,5,68,2.727272727272727,2.8051948051948052,0.0035451278,0.07948285,0.003557737,0.014903903,0.09601743,0.6049075476108113,0.011816893,,81.35595730907286

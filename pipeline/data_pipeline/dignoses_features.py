@@ -23,12 +23,7 @@ def create_diagnosis_features(diagnoses_icd, chronic_diseases):
         unique_codes = set(group["icd_code"].dropna())
 
         row["nb_diagnoses"] = len(unique_codes)
-        primary = group[group["seq_num"] == 1]
-
-        if len(primary) > 0:
-            row["primary_diagnosis"] = primary.iloc[0]["icd_code"]
-        else:
-            row["primary_diagnosis"] = None
+        
         nb_chronic = 0
 
         for disease, codes in chronic_diseases.items():

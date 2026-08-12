@@ -27,16 +27,17 @@ valid_subjects, test_subjects = train_test_split(
 train = dataset[dataset["subject_id"].isin(train_subjects)]
 validation = dataset[dataset["subject_id"].isin(valid_subjects)]
 test = dataset[dataset["subject_id"].isin(test_subjects)]
+train_df = train.copy()
 
-# Vérification
-print("Train :", train["subject_id"].nunique(), "patients")
-print("Validation :", validation["subject_id"].nunique(), "patients")
-print("Test :", test["subject_id"].nunique(), "patients")
+# # Vérification
+# print("Train :", train["subject_id"].nunique(), "patients")
+# print("Validation :", validation["subject_id"].nunique(), "patients")
+# print("Test :", test["subject_id"].nunique(), "patients")
 
 # Sauvegarde
-# train.to_csv("data/split/train.csv", index=False)
-# validation.to_csv("data/split/validation.csv", index=False)
-# test.to_csv("data/split/test.csv", index=False)
-# assert set(train["subject_id"]).isdisjoint(validation["subject_id"])
-# assert set(train["subject_id"]).isdisjoint(test["subject_id"])
-# assert set(validation["subject_id"]).isdisjoint(test["subject_id"])
+train.to_csv("data/split/train.csv", index=False)
+validation.to_csv("data/split/validation.csv", index=False)
+test.to_csv("data/split/test.csv", index=False)
+assert set(train["subject_id"]).isdisjoint(validation["subject_id"])
+assert set(train["subject_id"]).isdisjoint(test["subject_id"])
+assert set(validation["subject_id"]).isdisjoint(test["subject_id"])
