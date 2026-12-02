@@ -1,0 +1,143 @@
+{
+    "model": "XGBoost",
+    "objective": "next_event_and_time_to_event",
+    "sequence_length": 5,
+    "input_features": 68,
+    "flattened_features": 340,
+    "mask_features": 5,
+    "final_features": 345,
+    "event_model": "C:\\Users\\ADMIN\\Desktop\\pfaproject\\artifacts\\xgboost\\models\\xgb_event.json",
+    "time_model": "C:\\Users\\ADMIN\\Desktop\\pfaproject\\artifacts\\xgboost\\models\\xgb_time_regressor.json",
+    "event": {
+        "accuracy": 0.6341463414634146,
+        "balanced_accuracy": 0.26666666666666666,
+        "macro_f1": 0.25384615384615383,
+        "weighted_f1": 0.5056285178236398,
+        "confusion_matrix": [
+            [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+            ],
+            [
+                0,
+                2,
+                0,
+                4,
+                0,
+                0
+            ],
+            [
+                0,
+                0,
+                0,
+                2,
+                0,
+                0
+            ],
+            [
+                0,
+                0,
+                0,
+                50,
+                0,
+                0
+            ],
+            [
+                0,
+                0,
+                0,
+                22,
+                0,
+                0
+            ],
+            [
+                0,
+                0,
+                0,
+                2,
+                0,
+                0
+            ]
+        ]
+    },
+    "time": {
+        "mae_seconds": 304510.6213560063,
+        "rmse_seconds": 537647.5328065763,
+        "mae_hours": 84.58628371000175,
+        "rmse_hours": 149.34653689071564,
+        "interval_accuracy": 0.12195121951219512,
+        "interval_balanced_accuracy": 0.17857142857142858,
+        "interval_macro_f1": 0.07921810699588477,
+        "interval_weighted_f1": 0.058943089430894303,
+        "interval_confusion_matrix": [
+            [
+                1,
+                1,
+                7,
+                0,
+                0,
+                0,
+                0
+            ],
+            [
+                0,
+                1,
+                13,
+                0,
+                0,
+                0,
+                0
+            ],
+            [
+                0,
+                1,
+                8,
+                0,
+                0,
+                0,
+                0
+            ],
+            [
+                0,
+                0,
+                17,
+                0,
+                0,
+                0,
+                0
+            ],
+            [
+                2,
+                0,
+                16,
+                3,
+                0,
+                0,
+                0
+            ],
+            [
+                0,
+                1,
+                11,
+                0,
+                0,
+                0,
+                0
+            ],
+            [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+            ]
+        ]
+    },
+    "combined_score": 0.1665321304210193
+}

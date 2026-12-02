@@ -1,0 +1,45 @@
+{
+    "configuration": {
+        "sequence_length": 5,
+        "safe_features_per_timestep": 66,
+        "final_input_features": 335,
+        "event_classes": 6,
+        "time_classes": 7,
+        "excluded_from_model": [
+            "clinical_event_time",
+            "event_order"
+        ],
+        "event_history_allowed": true,
+        "scaling": false
+    },
+    "validation": {
+        "event": {
+            "accuracy": 0.6846846846846847,
+            "balanced_accuracy": 0.4,
+            "macro_f1": 0.32895238095238094,
+            "weighted_f1": 0.5565594165594165
+        },
+        "time": {
+            "accuracy": 0.1891891891891892,
+            "balanced_accuracy": 0.19662309368191722,
+            "macro_f1": 0.10200364298724955,
+            "weighted_f1": 0.09624378476837493
+        },
+        "combined_score": 0.21547801196981525
+    },
+    "test": {
+        "event": {
+            "accuracy": 0.6097560975609756,
+            "balanced_accuracy": 0.25866666666666666,
+            "macro_f1": 0.23000000000000004,
+            "weighted_f1": 0.4865853658536586
+        },
+        "time": {
+            "accuracy": 0.12195121951219512,
+            "balanced_accuracy": 0.17195767195767195,
+            "macro_f1": 0.06,
+            "weighted_f1": 0.04926829268292683
+        },
+        "combined_score": 0.14500000000000002
+    }
+}

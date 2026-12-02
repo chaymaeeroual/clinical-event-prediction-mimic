@@ -1,0 +1,17 @@
+{
+    "seed": 42,
+    "device": "cpu",
+    "input_dim": 68,
+    "sequence_length": 5,
+    "hidden_dim": 64,
+    "num_layers": 2,
+    "dropout": 0.2,
+    "num_classes": 6,
+    "batch_size": 32,
+    "epochs": 100,
+    "learning_rate": 0.001,
+    "weight_decay": 1e-05,
+    "patience": 15,
+    "event_loss_weight": 1.0,
+    "time_loss_weight": 1.0
+}

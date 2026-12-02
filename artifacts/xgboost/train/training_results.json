@@ -1,0 +1,29 @@
+{
+    "model": "XGBoost",
+    "input_features_per_event": 68,
+    "sequence_length": 5,
+    "flattened_features": 340,
+    "mask_features": 5,
+    "total_input_features": 345,
+    "event_model": "XGBClassifier",
+    "time_model": "XGBRegressor",
+    "time_target": "log1p(seconds)",
+    "event_classes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+    ],
+    "time_intervals": {
+        "0": "<1h",
+        "1": "1h-6h",
+        "2": "6h-24h",
+        "3": "1j-3j",
+        "4": "3j-7j",
+        "5": "7j-30j",
+        "6": ">30j"
+    },
+    "seed": 42
+}

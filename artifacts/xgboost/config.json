@@ -1,0 +1,16 @@
+{
+    "sequence_length": 5,
+    "n_features": 68,
+    "event_classes": 6,
+    "time_classes": 7,
+    "time_labels": {
+        "0": "<1h",
+        "1": "1h-6h",
+        "2": "6h-24h",
+        "3": "1j-3j",
+        "4": "3j-7j",
+        "5": "7j-30j",
+        "6": ">30j"
+    },
+    "seed": 42
+}
