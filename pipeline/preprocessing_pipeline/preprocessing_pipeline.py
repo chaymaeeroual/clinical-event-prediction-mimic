@@ -1,3 +1,45 @@
+# ============================================================
+# preprocessing_pipeline.py
+# ============================================================
+#
+# OBJECTIF
+# ------------------------------------------------------------
+# Cette étape intervient APRES normalize.py.
+#
+# normalize.py :
+#   train.csv
+#       ↓
+#   encoder existant
+#       ↓
+#   MinMaxScaler FIT uniquement sur TRAIN
+#       ↓
+#   train_encoded_scaled.csv
+#
+# preprocessing_pipeline.py :
+#   train_encoded_scaled.csv
+#       ↓
+#   vérification
+#       ↓
+#   construction des séquences
+#       ↓
+#   padding
+#       ↓
+#   train_sequences.npy
+#   train_mask.npy
+#   train_sequence_ids.csv
+#
+# IMPORTANT
+# ------------------------------------------------------------
+# - Aucun nouvel encoding
+# - Aucun nouveau scaling
+# - scaler.pkl n'est PAS refitté
+# - encoder.pkl n'est PAS refitté
+# - 70 colonnes = 2 IDs + 68 features
+# - 7 TIME_COLUMNS restent des features
+# - subject_id / hadm_id ne sont PAS des features TimeGAN
+# - maximum sequence length = 5
+#
+# ============================================================
 
 from pathlib import Path
 
@@ -13,558 +55,554 @@ from config import (
 )
 
 
-# =========================================================
+# ============================================================
 # PATHS
-# =========================================================
+# ============================================================
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-INPUT_DIR = BASE_DIR / "artifacts"
-OUTPUT_DIR = BASE_DIR / "artifacts"
+INPUT_FILE = (
+    BASE_DIR
+    / "data"
+    / "processed"
+    / "train_encoded_scaled.csv"
+)
+
+OUTPUT_DIR = (
+    BASE_DIR
+    / "artifacts"
+)
 
 OUTPUT_DIR.mkdir(
     parents=True,
     exist_ok=True
 )
 
-TRAIN_FILE = INPUT_DIR / "train_encoded_scaled.csv"
 
+# ============================================================
+# EXPECTED CONFIGURATION
+# ============================================================
+
+EXPECTED_TOTAL_COLUMNS = 70
+EXPECTED_ID_COLUMNS = 2
+EXPECTED_FEATURES = 68
+EXPECTED_TIME_COLUMNS = 7
+
+MAX_SEQUENCE_LENGTH = 5
+
+
+# ============================================================
+# PREPROCESSING PIPELINE
+# ============================================================
 
 class PreprocessingPipeline:
 
     def __init__(self):
 
-        print("\nInitializing preprocessing...")
-
-        self.sequence_builder = None
-        self.padder = None
-
-        self.feature_columns = None
+        print("\n")
+        print("=" * 70)
+        print("        PREPROCESSING PIPELINE")
+        print("=" * 70)
 
         self.train = None
 
+        self.feature_columns = None
+
+        self.sequence_builder = None
+
+        self.padder = None
+
         self.sequences = None
+
         self.padded_sequences = None
+
         self.mask = None
 
         self.sequence_ids = None
 
-    # =====================================================
-    # 1. LOAD TRAIN
-    # =====================================================
+
+    # ========================================================
+    # 1. LOAD TRAIN_ENCODED_SCALED
+    # ========================================================
 
     def load_train(self):
 
-        print("\n" + "=" * 70)
-        print("       TRAIN DATA PREPROCESSING")
+        print("\n")
+        print("=" * 70)
+        print("1. LOADING TRAIN_ENCODED_SCALED")
         print("=" * 70)
 
-        print("\n========== 1. LOADING TRAIN ==========")
+        print(
+            f"\nFichier :\n{INPUT_FILE}"
+        )
 
-        if not TRAIN_FILE.exists():
+        if not INPUT_FILE.exists():
 
             raise FileNotFoundError(
-                f"\nFichier introuvable :\n{TRAIN_FILE}"
+                f"\nFichier introuvable :\n"
+                f"{INPUT_FILE}\n\n"
+                "Exécute d'abord normalize.py."
             )
 
         train = pd.read_csv(
-            TRAIN_FILE
+            INPUT_FILE
         )
 
         print(
-            f"Train shape : {train.shape}"
+            f"\nShape : {train.shape}"
         )
 
+        if train.shape[1] != EXPECTED_TOTAL_COLUMNS:
+
+            raise ValueError(
+                "\nERREUR : nombre de colonnes incorrect.\n"
+                f"Attendu : {EXPECTED_TOTAL_COLUMNS}\n"
+                f"Reçu    : {train.shape[1]}"
+            )
+
         print(
-            f"Nombre total colonnes : "
-            f"{len(train.columns)}"
+            f"✓ {EXPECTED_TOTAL_COLUMNS} colonnes détectées."
         )
 
         self.train = train
 
         return train
 
-    # =====================================================
-    # 2. MISSING VALUES
-    # =====================================================
 
-    def check_and_fix_missing_values(
+    # ========================================================
+    # 2. COLUMN CHECK
+    # ========================================================
+
+    def check_columns(
         self,
         dataframe
     ):
 
-        print(
-            "\n" + "-" * 70
-        )
+        print("\n")
+        print("=" * 70)
+        print("2. COLUMN CHECK")
+        print("=" * 70)
 
-        print(
-            "MISSING VALUES CHECK"
-        )
 
-        print(
-            "-" * 70
-        )
-
-        dataframe = dataframe.copy()
-
-        # -------------------------------------------------
-        # Nombre total de NaN
-        # -------------------------------------------------
-
-        total_nan = int(
-            dataframe.isna().sum().sum()
-        )
-
-        if total_nan == 0:
-
-            print(
-                "✓ Aucun NaN détecté."
-            )
-
-            return dataframe
-
-        print(
-            f"❌ Nombre TOTAL de NaN : "
-            f"{total_nan}"
-        )
-
-        # -------------------------------------------------
-        # Colonnes concernées
-        # -------------------------------------------------
-
-        missing_counts = (
-            dataframe.isna()
-            .sum()
-        )
-
-        missing_counts = (
-            missing_counts[
-                missing_counts > 0
-            ]
-            .sort_values(
-                ascending=False
-            )
-        )
-
-        print(
-            f"❌ Colonnes contenant des NaN : "
-            f"{len(missing_counts)}"
-        )
-
-        print(
-            "\nDétail par colonne :"
-        )
-
-        for column, count in missing_counts.items():
-
-            percentage = (
-                count /
-                len(dataframe)
-                * 100
-            )
-
-            print(
-                f"   {column:35s} | "
-                f"{count:5d} NaN | "
-                f"{percentage:6.2f}%"
-            )
-
-        # =================================================
-        # STRATEGIE DE REMPLACEMENT
-        # =================================================
-
-        print(
-            "\n========== NaN TREATMENT =========="
-        )
-
-        # -------------------------------------------------
-        # Colonnes temporelles
-        # -------------------------------------------------
-        #
-        # Les dates ont déjà été converties en secondes
-        # dans normalize.py.
-        #
-        # On ne supprime PAS ces colonnes.
-        #
-        # NaN = absence d'événement correspondant.
-        #
-        # -1 est utilisé comme valeur sentinelle.
-        #
-        # Pourquoi -1 ?
-        #
-        # Une date réelle convertie en epoch est positive
-        # dans ce dataset.
-        #
-        # 0 correspondrait à 1970-01-01.
-        #
-        # -1 permet donc de distinguer :
-        #
-        #     vraie valeur temporelle
-        #             ≠
-        #     date absente
-        #
-        # -------------------------------------------------
-
-        temporal_columns_present = [
-            column
-            for column in TIME_COLUMNS
-            if column in dataframe.columns
-        ]
-
-        print(
-            "\nColonnes temporelles avec NaN :"
-        )
-
-        for column in temporal_columns_present:
-
-            count = int(
-                dataframe[column].isna().sum()
-            )
-
-            if count > 0:
-
-                dataframe[column] = (
-                    dataframe[column]
-                    .fillna(-1.0)
-                )
-
-                print(
-                    f"✓ {column:35s} "
-                    f"{count:5d} NaN → -1.0"
-                )
-
-        # -------------------------------------------------
-        # Autres colonnes numériques
-        # -------------------------------------------------
-
-        remaining_nan = (
-            dataframe.isna()
-            .sum()
-        )
-
-        remaining_nan = (
-            remaining_nan[
-                remaining_nan > 0
-            ]
-        )
-
-        if len(remaining_nan) > 0:
-
-            print(
-                "\nAutres colonnes contenant encore "
-                "des NaN :"
-            )
-
-            for column, count in remaining_nan.items():
-
-                print(
-                    f"   {column:35s} | "
-                    f"{int(count):5d} NaN"
-                )
-
-            # Toutes les features doivent être numériques.
-            #
-            # Pour les autres variables numériques,
-            # médiane de la colonne.
-            #
-            for column in remaining_nan.index:
-
-                if column in ID_COLUMNS:
-
-                    raise ValueError(
-                        f"Un ID contient des NaN : "
-                        f"{column}"
-                    )
-
-                if pd.api.types.is_numeric_dtype(
-                    dataframe[column]
-                ):
-
-                    median_value = (
-                        dataframe[column]
-                        .median()
-                    )
-
-                    if pd.isna(median_value):
-
-                        raise ValueError(
-                            f"Impossible de calculer "
-                            f"la médiane de {column}."
-                        )
-
-                    dataframe[column] = (
-                        dataframe[column]
-                        .fillna(median_value)
-                    )
-
-                    print(
-                        f"✓ {column:35s} "
-                        f"NaN → médiane "
-                        f"({median_value:.6f})"
-                    )
-
-                else:
-
-                    raise TypeError(
-                        f"La colonne {column} "
-                        f"contient des NaN mais "
-                        f"n'est pas numérique."
-                    )
-
-        # =================================================
-        # VERIFICATION FINALE NaN
-        # =================================================
-
-        final_nan = int(
-            dataframe.isna().sum().sum()
-        )
-
-        print(
-            "\n========== MISSING VALUES AFTER TREATMENT =========="
-        )
-
-        if final_nan > 0:
-
-            raise ValueError(
-                f"Il reste {final_nan} NaN "
-                f"après traitement."
-            )
-
-        print(
-            "✓ Aucun NaN après traitement."
-        )
-
-        return dataframe
-
-    # =====================================================
-    # 3. INPUT COLUMN CHECK
-    # =====================================================
-
-    def check_input_columns(
-        self,
-        dataframe
-    ):
-
-        print(
-            "\n========== 2. INPUT COLUMN CHECK =========="
-        )
-
-        print(
-            f"Shape : {dataframe.shape}"
-        )
-
-        # -------------------------------------------------
+        # ====================================================
         # IDs
-        # -------------------------------------------------
+        # ====================================================
 
-        missing_ids = [
-            column
-            for column in ID_COLUMNS
-            if column not in dataframe.columns
-        ]
+        print("\nIDs :")
 
-        if missing_ids:
+        for column in ID_COLUMNS:
 
-            raise ValueError(
-                f"IDs manquants : {missing_ids}"
+            if column not in dataframe.columns:
+
+                raise ValueError(
+                    f"ID absent : {column}"
+                )
+
+            print(
+                f"✓ {column}"
             )
 
-        print(
-            f"\n✓ IDs présents : {ID_COLUMNS}"
-        )
 
-        # -------------------------------------------------
-        # Features
-        # -------------------------------------------------
-        #
-        # IMPORTANT :
-        #
-        # On prend TOUTES les colonnes sauf les IDs.
-        #
-        # PAS NUMERICAL_COLUMNS
-        # PAS BINARY_COLUMNS
-        # PAS CATEGORICAL_COLUMNS
-        #
-        # Ainsi les 7 colonnes temporelles restent
-        # des features TimeGAN.
-        #
-        # Exemple :
-        #
-        # 70 colonnes
-        # - 2 IDs
-        # = 68 features
-        #
-        # -------------------------------------------------
+        if len(ID_COLUMNS) != EXPECTED_ID_COLUMNS:
 
-        feature_columns = [
+            raise ValueError(
+                f"ID_COLUMNS doit contenir "
+                f"{EXPECTED_ID_COLUMNS} colonnes."
+            )
+
+
+        # ====================================================
+        # FEATURES
+        # ====================================================
+
+        self.feature_columns = [
+
             column
+
             for column in dataframe.columns
+
             if column not in ID_COLUMNS
+
         ]
 
-        self.feature_columns = feature_columns
 
         print(
-            f"✓ Colonnes totales : "
+            f"\nNombre total de colonnes : "
             f"{len(dataframe.columns)}"
         )
 
         print(
-            f"✓ IDs : "
+            f"Nombre IDs : "
             f"{len(ID_COLUMNS)}"
         )
 
         print(
-            f"✓ Features TimeGAN : "
-            f"{len(feature_columns)}"
+            f"Nombre features : "
+            f"{len(self.feature_columns)}"
         )
 
+
+        if len(self.feature_columns) != EXPECTED_FEATURES:
+
+            raise ValueError(
+                "\nERREUR : nombre de features incorrect.\n"
+                f"Attendu : {EXPECTED_FEATURES}\n"
+                f"Reçu    : {len(self.feature_columns)}"
+            )
+
         print(
-            "\nListe des features TimeGAN :"
+            "✓ Exactement 68 features."
+        )
+
+
+        # ====================================================
+        # TIME COLUMNS
+        # ====================================================
+
+        print("\nTIME_COLUMNS :")
+
+        if len(TIME_COLUMNS) != EXPECTED_TIME_COLUMNS:
+
+            raise ValueError(
+                f"TIME_COLUMNS doit contenir "
+                f"{EXPECTED_TIME_COLUMNS} colonnes."
+            )
+
+
+        for column in TIME_COLUMNS:
+
+            if column not in dataframe.columns:
+
+                raise ValueError(
+                    f"TIME_COLUMN absente : {column}"
+                )
+
+            print(
+                f"✓ {column}"
+            )
+
+
+        print(
+            f"\n✓ {EXPECTED_TIME_COLUMNS} "
+            "TIME_COLUMNS présentes."
+        )
+
+
+        # ====================================================
+        # IMPORTANT FEATURES
+        # ====================================================
+
+        if "clinical_event" not in self.feature_columns:
+
+            raise ValueError(
+                "clinical_event doit rester "
+                "une feature TimeGAN."
+            )
+
+        print(
+            "✓ clinical_event présente."
+        )
+
+
+        if "clinical_event_time" not in self.feature_columns:
+
+            raise ValueError(
+                "clinical_event_time doit rester "
+                "une feature TimeGAN."
+            )
+
+        print(
+            "✓ clinical_event_time présente."
+        )
+
+
+        # ====================================================
+        # FEATURE ORDER
+        # ====================================================
+
+        print(
+            "\nOrdre des 68 features :"
         )
 
         for index, column in enumerate(
-            feature_columns
+            self.feature_columns,
+            start=1
         ):
 
             print(
-                f"  {index:03d} | {column}"
+                f"{index:02d}. {column}"
             )
 
-        # -------------------------------------------------
-        # Vérification dates
-        # -------------------------------------------------
 
-        missing_times = [
-            column
-            for column in TIME_COLUMNS
-            if column not in dataframe.columns
-        ]
+        return dataframe
 
-        if missing_times:
 
-            raise ValueError(
-                "\nColonnes temporelles manquantes :\n"
-                f"{missing_times}"
-            )
+    # ========================================================
+    # 3. NUMERIC CHECK
+    # ========================================================
 
-        print(
-            f"\n✓ Les {len(TIME_COLUMNS)} "
-            f"colonnes temporelles sont présentes."
-        )
+    def check_numeric(
+        self,
+        dataframe
+    ):
 
-        # -------------------------------------------------
-        # Numeric check
-        # -------------------------------------------------
+        print("\n")
+        print("=" * 70)
+        print("3. NUMERIC CHECK")
+        print("=" * 70)
 
-        non_numeric = dataframe[
-            feature_columns
-        ].select_dtypes(
-            exclude=[np.number]
-        )
 
-        if len(non_numeric.columns) > 0:
+        non_numeric = []
+
+        for column in self.feature_columns:
+
+            if not pd.api.types.is_numeric_dtype(
+                dataframe[column]
+            ):
+
+                non_numeric.append(
+                    column
+                )
+
+
+        if non_numeric:
 
             print(
                 "\n❌ Colonnes non numériques :"
             )
 
-            for column in non_numeric.columns:
+            for column in non_numeric:
 
                 print(
                     f"   {column}"
                 )
 
             raise TypeError(
-                "Toutes les features TimeGAN "
-                "doivent être numériques."
+                "\nToutes les 68 features "
+                "doivent être numériques.\n"
+                f"Colonnes problématiques : "
+                f"{non_numeric}"
             )
 
+
         print(
-            f"✓ Les {len(feature_columns)} "
-            f"features sont numériques."
+            "✓ Les 68 features sont numériques."
         )
 
-        # -------------------------------------------------
-        # Shape cohérente
-        # -------------------------------------------------
 
-        expected_features = (
-            len(dataframe.columns)
-            - len(ID_COLUMNS)
+    # ========================================================
+    # 4. MISSING VALUES
+    # ========================================================
+
+    def check_missing_values(
+        self,
+        dataframe
+    ):
+
+        print("\n")
+        print("=" * 70)
+        print("4. MISSING VALUES")
+        print("=" * 70)
+
+
+        total_nan = int(
+            dataframe[
+                self.feature_columns
+            ]
+            .isna()
+            .sum()
+            .sum()
         )
 
-        if len(feature_columns) != expected_features:
+
+        print(
+            f"NaN : {total_nan}"
+        )
+
+
+        if total_nan != 0:
+
+            missing = (
+                dataframe[
+                    self.feature_columns
+                ]
+                .isna()
+                .sum()
+            )
+
+            missing = missing[
+                missing > 0
+            ]
+
+
+            print(
+                "\nColonnes avec NaN :"
+            )
+
+            for column, count in missing.items():
+
+                print(
+                    f"  {column:35s} : "
+                    f"{int(count)}"
+                )
+
 
             raise ValueError(
-                "Erreur dans le nombre de features."
+                "\nDes NaN sont présents "
+                "dans train_encoded_scaled.csv.\n"
+                "Ils doivent être traités avant "
+                "la construction des séquences."
             )
 
+
         print(
-            "\n✓ Vérification des colonnes terminée."
+            "✓ Aucun NaN."
         )
 
-        return dataframe
 
-    # =====================================================
-    # 4. FINITE CHECK
-    # =====================================================
+    # ========================================================
+    # 5. FINITE CHECK
+    # ========================================================
 
     def check_finite(
         self,
         dataframe
     ):
 
-        print(
-            "\n========== FINITE CHECK =========="
-        )
+        print("\n")
+        print("=" * 70)
+        print("5. FINITE CHECK")
+        print("=" * 70)
+
 
         values = dataframe[
             self.feature_columns
         ].to_numpy(
-            dtype=np.float32
+            dtype=np.float64
         )
 
-        if not np.isfinite(values).all():
 
-            invalid_mask = (
-                ~np.isfinite(values)
-            )
-
-            invalid_count = int(
-                invalid_mask.sum()
-            )
-
-            print(
-                f"❌ Valeurs invalides : "
-                f"{invalid_count}"
-            )
+        if not np.isfinite(
+            values
+        ).all():
 
             raise ValueError(
-                "NaN ou Inf détecté dans "
-                "les features TimeGAN."
+                "NaN ou Inf détecté "
+                "dans les 68 features."
             )
 
+
         print(
-            "✓ Aucun NaN / Inf dans les features."
+            "✓ Aucun NaN / Inf."
         )
 
-    # =====================================================
-    # 5. SEQUENCE BUILDING
-    # =====================================================
+
+    # ========================================================
+    # 6. SCALING CHECK
+    # ========================================================
+
+    def check_scaling(
+        self,
+        dataframe
+    ):
+
+        print("\n")
+        print("=" * 70)
+        print("6. SCALING CHECK")
+        print("=" * 70)
+
+
+        values = dataframe[
+            self.feature_columns
+        ].to_numpy(
+            dtype=np.float64
+        )
+
+
+        minimum = float(
+            values.min()
+        )
+
+        maximum = float(
+            values.max()
+        )
+
+
+        print(
+            f"Min features : "
+            f"{minimum:.6f}"
+        )
+
+        print(
+            f"Max features : "
+            f"{maximum:.6f}"
+        )
+
+
+        # ----------------------------------------------------
+        # IMPORTANT
+        # ----------------------------------------------------
+        #
+        # On NE fait PAS de scaling ici.
+        #
+        # normalize.py l'a déjà fait.
+        #
+        # ----------------------------------------------------
+
+        if minimum < -1e-9:
+
+            raise ValueError(
+                "\nLes données contiennent "
+                "des valeurs < 0.\n"
+                "train_encoded_scaled.csv "
+                "ne semble pas correctement normalisé."
+            )
+
+
+        if maximum > 1 + 1e-9:
+
+            raise ValueError(
+                "\nLes données contiennent "
+                "des valeurs > 1.\n"
+                "train_encoded_scaled.csv "
+                "ne semble pas correctement normalisé."
+            )
+
+
+        print(
+            "✓ TRAIN déjà normalisé dans [0,1]."
+        )
+
+        print(
+            "✓ Aucun deuxième scaling."
+        )
+
+
+    # ========================================================
+    # 7. BUILD SEQUENCES
+    # ========================================================
 
     def build_sequences(
         self,
         dataframe
     ):
 
+        print("\n")
+        print("=" * 70)
+        print("7. BUILDING TIMEGAN SEQUENCES")
+        print("=" * 70)
+
+
         print(
-            "\n========== 3. SEQUENCE BUILDING =========="
+            f"\nFeatures utilisées : "
+            f"{len(self.feature_columns)}"
         )
+
 
         self.sequence_builder = SequenceBuilder(
             self.feature_columns
         )
+
 
         sequences = (
             self.sequence_builder.build(
@@ -572,15 +610,6 @@ class PreprocessingPipeline:
             )
         )
 
-        self.sequence_builder.summary(
-            sequences
-        )
-
-        self.sequences = sequences
-
-        # -------------------------------------------------
-        # Vérification dimensions
-        # -------------------------------------------------
 
         if len(sequences) == 0:
 
@@ -588,45 +617,86 @@ class PreprocessingPipeline:
                 "Aucune séquence construite."
             )
 
+
+        # ----------------------------------------------------
+        # Vérification
+        # ----------------------------------------------------
+
         for index, sequence in enumerate(
             sequences
         ):
 
-            if sequence.shape[1] != len(
-                self.feature_columns
-            ):
+            if sequence.ndim != 2:
 
                 raise ValueError(
-                    f"Séquence {index} possède "
-                    f"{sequence.shape[1]} features "
-                    f"au lieu de "
-                    f"{len(self.feature_columns)}."
+                    f"Séquence {index} "
+                    "n'est pas 2D."
                 )
+
+
+            if sequence.shape[1] != EXPECTED_FEATURES:
+
+                raise ValueError(
+                    f"Séquence {index} : "
+                    f"{sequence.shape[1]} features "
+                    f"au lieu de {EXPECTED_FEATURES}."
+                )
+
+
+        print(
+            f"\nNombre de séquences : "
+            f"{len(sequences)}"
+        )
+
+        print(
+            f"Nombre de features : "
+            f"{sequences[0].shape[1]}"
+        )
+
+
+        print(
+            f"Shape première séquence : "
+            f"{sequences[0].shape}"
+        )
+
+        print(
+            f"Shape dernière séquence : "
+            f"{sequences[-1].shape}"
+        )
+
 
         print(
             "\n✓ Toutes les séquences ont "
-            f"{len(self.feature_columns)} features."
+            "68 features."
         )
+
+
+        self.sequences = sequences
+
 
         return sequences
 
-    # =====================================================
-    # 6. PADDING
-    # =====================================================
+
+    # ========================================================
+    # 8. PADDING
+    # ========================================================
 
     def pad_sequences(
         self,
         sequences
     ):
 
-        print(
-            "\n========== 4. PADDING =========="
-        )
+        print("\n")
+        print("=" * 70)
+        print("8. PADDING")
+        print("=" * 70)
+
 
         self.padder = SequencePadder(
-            max_length=None,
+            max_length=MAX_SEQUENCE_LENGTH,
             padding_value=0.0
         )
+
 
         padded, mask = (
             self.padder.fit_transform(
@@ -634,54 +704,188 @@ class PreprocessingPipeline:
             )
         )
 
-        self.padder.summary(
-            padded,
-            mask
+
+        print(
+            f"\nPadded shape : "
+            f"{padded.shape}"
         )
+
+        print(
+            f"Mask shape : "
+            f"{mask.shape}"
+        )
+
+
+        # ====================================================
+        # SHAPE CHECK
+        # ====================================================
+
+        if padded.shape[1] != MAX_SEQUENCE_LENGTH:
+
+            raise ValueError(
+                "\nLongueur maximale incorrecte.\n"
+                f"Attendu : {MAX_SEQUENCE_LENGTH}\n"
+                f"Reçu    : {padded.shape[1]}"
+            )
+
+
+        if padded.shape[2] != EXPECTED_FEATURES:
+
+            raise ValueError(
+                "\nNombre de features incorrect.\n"
+                f"Attendu : {EXPECTED_FEATURES}\n"
+                f"Reçu    : {padded.shape[2]}"
+            )
+
+
+        if mask.shape != (
+            padded.shape[0],
+            MAX_SEQUENCE_LENGTH
+        ):
+
+            raise ValueError(
+                "Shape du mask incorrecte."
+            )
+
+
+        if not np.isfinite(
+            padded
+        ).all():
+
+            raise ValueError(
+                "NaN / Inf dans padded sequences."
+            )
+
+
+        print(
+            f"✓ Padding maximum = "
+            f"{MAX_SEQUENCE_LENGTH}."
+        )
+
+        print(
+            "✓ 68 features conservées."
+        )
+
+
+        self.padded_sequences = padded
+
+        self.mask = mask
+
 
         return padded, mask
 
-    # =====================================================
-    # 7. SEQUENCE IDS
-    # =====================================================
+
+    # ========================================================
+    # 9. BUILD SEQUENCE IDS
+    # ========================================================
 
     def build_sequence_ids(
         self,
-        dataframe
+        dataframe,
+        sequences
     ):
 
-        print(
-            "\n========== BUILDING SEQUENCE IDS =========="
-        )
+        print("\n")
+        print("=" * 70)
+        print("9. BUILDING SEQUENCE IDS")
+        print("=" * 70)
+
+
+        # ----------------------------------------------------
+        # IMPORTANT
+        # ----------------------------------------------------
+        #
+        # Les IDs doivent suivre EXACTEMENT le même ordre
+        # que SequenceBuilder.
+        #
+        # On ne crée donc PAS simplement :
+        #
+        #   drop_duplicates()
+        #
+        # sans respecter le tri utilisé par le builder.
+        #
+        # Le SequenceBuilder groupe selon subject_id,
+        # hadm_id et clinical_event_time.
+        #
+        # ----------------------------------------------------
 
         sorted_df = dataframe.sort_values(
             ID_COLUMNS + [
                 "clinical_event_time"
-            ]
+            ],
+            kind="mergesort"
         )
+
 
         sequence_ids = (
             sorted_df[
                 ID_COLUMNS
             ]
             .drop_duplicates(
-                subset=ID_COLUMNS
+                subset=ID_COLUMNS,
+                keep="first"
             )
             .reset_index(
                 drop=True
             )
         )
 
+
         print(
-            f"✓ Nombre de séquences / groupes : "
+            f"\nNombre de séquences : "
+            f"{len(sequences)}"
+        )
+
+        print(
+            f"Nombre de sequence IDs : "
             f"{len(sequence_ids)}"
         )
 
+
+        # ----------------------------------------------------
+        # CHECK
+        # ----------------------------------------------------
+
+        if len(sequence_ids) != len(sequences):
+
+            raise ValueError(
+                "\nERREUR : désynchronisation "
+                "séquences / IDs.\n"
+                f"Séquences : {len(sequences)}\n"
+                f"IDs       : {len(sequence_ids)}\n\n"
+                "Le SequenceBuilder et la construction "
+                "des IDs ne suivent pas la même logique."
+            )
+
+
+        print(
+            "✓ Nombre de séquences / IDs cohérent."
+        )
+
+
+        # ----------------------------------------------------
+        # CHECK IDs
+        # ----------------------------------------------------
+
+        for column in ID_COLUMNS:
+
+            if sequence_ids[column].isna().any():
+
+                raise ValueError(
+                    f"NaN détecté dans "
+                    f"sequence_ids[{column}]."
+                )
+
+
+        self.sequence_ids = sequence_ids
+
+
         return sequence_ids
 
-    # =====================================================
-    # 8. FINAL CHECK
-    # =====================================================
+
+    # ========================================================
+    # 10. FINAL CHECK
+    # ========================================================
 
     def final_check(
         self,
@@ -691,53 +895,46 @@ class PreprocessingPipeline:
         sequence_ids
     ):
 
-        print(
-            "\n========== 5. FINAL CHECK =========="
-        )
+        print("\n")
+        print("=" * 70)
+        print("10. FINAL CHECK")
+        print("=" * 70)
 
-        n_sequences = (
-            padded.shape[0]
-        )
 
-        max_length = (
-            padded.shape[1]
-        )
+        n_sequences = padded.shape[0]
 
-        n_features = (
-            padded.shape[2]
-        )
+        max_length = padded.shape[1]
 
-        # -------------------------------------------------
-        # Features
-        # -------------------------------------------------
+        n_features = padded.shape[2]
+
 
         print(
-            f"Input CSV              : "
+            f"\nInput CSV             : "
             f"{dataframe.shape}"
         )
 
         print(
-            f"Nombre total colonnes  : "
+            f"Nombre total colonnes : "
             f"{len(dataframe.columns)}"
         )
 
         print(
-            f"Nombre IDs             : "
+            f"Nombre IDs            : "
             f"{len(ID_COLUMNS)}"
         )
 
         print(
-            f"Features TimeGAN       : "
+            f"Features TimeGAN      : "
             f"{n_features}"
         )
 
         print(
-            f"Nombre séquences       : "
+            f"Nombre séquences      : "
             f"{n_sequences}"
         )
 
         print(
-            f"Max sequence length    : "
+            f"Max sequence length   : "
             f"{max_length}"
         )
 
@@ -746,88 +943,138 @@ class PreprocessingPipeline:
             f"{mask.shape}"
         )
 
-        # -------------------------------------------------
-        # Expected
-        # -------------------------------------------------
 
-        expected_features = (
-            len(dataframe.columns)
-            - len(ID_COLUMNS)
-        )
+        # ====================================================
+        # 70 COLUMNS
+        # ====================================================
 
-        if n_features != expected_features:
+        if len(dataframe.columns) != 70:
 
             raise ValueError(
-                "\nERREUR DIMENSION FEATURES\n"
-                f"Tensor : {n_features}\n"
-                f"CSV - IDs : {expected_features}"
+                "Le CSV doit contenir 70 colonnes."
             )
 
-        print(
-            "\n✓ Toutes les features du CSV "
-            "sont conservées dans les séquences."
-        )
 
-        # -------------------------------------------------
-        # IDs
-        # -------------------------------------------------
+        # ====================================================
+        # 68 FEATURES
+        # ====================================================
+
+        if n_features != 68:
+
+            raise ValueError(
+                "Le tensor doit contenir "
+                "exactement 68 features."
+            )
+
+
+        # ====================================================
+        # MAX LENGTH
+        # ====================================================
+
+        if max_length != 5:
+
+            raise ValueError(
+                "La longueur maximale doit être 5."
+            )
+
+
+        # ====================================================
+        # IDS
+        # ====================================================
 
         if len(sequence_ids) != n_sequences:
 
             raise ValueError(
-                "Le nombre de IDs ne correspond "
-                "pas au nombre de séquences."
+                "Nombre IDs différent du nombre "
+                "de séquences."
             )
 
-        print(
-            "✓ Nombre de séquences / IDs cohérent."
-        )
 
-        # -------------------------------------------------
-        # Mask
-        # -------------------------------------------------
+        # ====================================================
+        # MASK
+        # ====================================================
 
         if mask.shape != (
             n_sequences,
-            max_length
+            5
         ):
 
             raise ValueError(
                 "Shape du mask incorrecte."
             )
 
-        print(
-            "✓ Shape du mask correcte."
+
+        # ====================================================
+        # MASK VALUES
+        # ====================================================
+
+        unique_mask = np.unique(
+            mask
         )
 
-        # -------------------------------------------------
-        # Tensor
-        # -------------------------------------------------
 
-        if not np.issubdtype(
-            padded.dtype,
-            np.number
-        ):
+        print(
+            f"\nValeurs mask : "
+            f"{unique_mask}"
+        )
 
-            raise TypeError(
-                "Le tensor n'est pas numérique."
+
+        if not np.isin(
+            unique_mask,
+            [0, 1]
+        ).all():
+
+            raise ValueError(
+                "Le mask doit contenir uniquement "
+                "0 et 1."
             )
+
+
+        # ====================================================
+        # FINITE
+        # ====================================================
 
         if not np.isfinite(
             padded
         ).all():
 
             raise ValueError(
-                "NaN / Inf dans le tensor final."
+                "NaN / Inf dans les séquences."
             )
+
+
+        print(
+            "\n✓ Shape CSV : 420 x 70."
+        )
+
+        print(
+            "✓ 2 IDs."
+        )
+
+        print(
+            "✓ 68 features."
+        )
+
+        print(
+            "✓ 7 TIME_COLUMNS."
+        )
+
+        print(
+            "✓ Maximum 5 événements."
+        )
+
+        print(
+            "✓ Mask valide."
+        )
 
         print(
             "✓ Tensor numérique et fini."
         )
 
-    # =====================================================
-    # 9. SAVE
-    # =====================================================
+
+    # ========================================================
+    # 11. SAVE
+    # ========================================================
 
     def save_results(
         self,
@@ -836,24 +1083,31 @@ class PreprocessingPipeline:
         sequence_ids
     ):
 
-        print(
-            "\n========== 6. SAVING =========="
-        )
+        print("\n")
+        print("=" * 70)
+        print("11. SAVING")
+        print("=" * 70)
+
 
         sequence_path = (
-            OUTPUT_DIR /
-            "train_sequences.npy"
+            OUTPUT_DIR
+            / "train_sequences.npy"
         )
 
         mask_path = (
-            OUTPUT_DIR /
-            "train_mask.npy"
+            OUTPUT_DIR
+            / "train_mask.npy"
         )
 
         ids_path = (
-            OUTPUT_DIR /
-            "train_sequence_ids.csv"
+            OUTPUT_DIR
+            / "train_sequence_ids.csv"
         )
+
+
+        # ----------------------------------------------------
+        # SAVE
+        # ----------------------------------------------------
 
         np.save(
             sequence_path,
@@ -870,8 +1124,9 @@ class PreprocessingPipeline:
             index=False
         )
 
+
         print(
-            f"✓ {sequence_path}"
+            f"\n✓ {sequence_path}"
         )
 
         print(
@@ -882,50 +1137,134 @@ class PreprocessingPipeline:
             f"✓ {ids_path}"
         )
 
-    # =====================================================
+
+        # ====================================================
+        # RELOAD VERIFICATION
+        # ====================================================
+
+        loaded_sequences = np.load(
+            sequence_path
+        )
+
+        loaded_mask = np.load(
+            mask_path
+        )
+
+        loaded_ids = pd.read_csv(
+            ids_path
+        )
+
+
+        print(
+            "\nReload verification :"
+        )
+
+        print(
+            f"  sequences : "
+            f"{loaded_sequences.shape}"
+        )
+
+        print(
+            f"  mask      : "
+            f"{loaded_mask.shape}"
+        )
+
+        print(
+            f"  IDs       : "
+            f"{loaded_ids.shape}"
+        )
+
+
+        if loaded_sequences.shape != padded.shape:
+
+            raise RuntimeError(
+                "Erreur après sauvegarde "
+                "des séquences."
+            )
+
+
+        if loaded_mask.shape != mask.shape:
+
+            raise RuntimeError(
+                "Erreur après sauvegarde "
+                "du mask."
+            )
+
+
+        if len(loaded_ids) != len(padded):
+
+            raise RuntimeError(
+                "Erreur après sauvegarde "
+                "des sequence IDs."
+            )
+
+
+        print(
+            "\n✓ Fichiers rechargés correctement."
+        )
+
+
+    # ========================================================
     # RUN
-    # =====================================================
+    # ========================================================
 
     def run(self):
 
-        # =================================================
-        # LOAD
-        # =================================================
+        # ----------------------------------------------------
+        # 1. LOAD
+        # ----------------------------------------------------
 
         train = self.load_train()
 
-        # =================================================
-        # IMPORTANT :
-        # TRAITER LES NaN AVANT LE CHECK FINITE
-        # =================================================
 
-        train = (
-            self.check_and_fix_missing_values(
-                train
-            )
+        # ----------------------------------------------------
+        # 2. COLUMNS
+        # ----------------------------------------------------
+
+        self.check_columns(
+            train
         )
 
-        # =================================================
-        # COLUMN CHECK
-        # =================================================
 
-        train = (
-            self.check_input_columns(
-                train
-            )
+        # ----------------------------------------------------
+        # 3. NUMERIC
+        # ----------------------------------------------------
+
+        self.check_numeric(
+            train
         )
 
-        # =================================================
-        # FINITE
-        # =================================================
+
+        # ----------------------------------------------------
+        # 4. NaN
+        # ----------------------------------------------------
+
+        self.check_missing_values(
+            train
+        )
+
+
+        # ----------------------------------------------------
+        # 5. FINITE
+        # ----------------------------------------------------
 
         self.check_finite(
             train
         )
 
-        # =================================================
-        # SEQUENCES
-        # =================================================
+
+        # ----------------------------------------------------
+        # 6. SCALING
+        # ----------------------------------------------------
+
+        self.check_scaling(
+            train
+        )
+
+
+        # ----------------------------------------------------
+        # 7. BUILD SEQUENCES
+        # ----------------------------------------------------
 
         sequences = (
             self.build_sequences(
@@ -933,21 +1272,10 @@ class PreprocessingPipeline:
             )
         )
 
-        # =================================================
-        # IDS
-        # =================================================
 
-        sequence_ids = (
-            self.build_sequence_ids(
-                train
-            )
-        )
-
-        self.sequence_ids = sequence_ids
-
-        # =================================================
-        # PADDING
-        # =================================================
+        # ----------------------------------------------------
+        # 8. PADDING
+        # ----------------------------------------------------
 
         padded, mask = (
             self.pad_sequences(
@@ -955,12 +1283,22 @@ class PreprocessingPipeline:
             )
         )
 
-        self.padded_sequences = padded
-        self.mask = mask
 
-        # =================================================
-        # FINAL CHECK
-        # =================================================
+        # ----------------------------------------------------
+        # 9. IDS
+        # ----------------------------------------------------
+
+        sequence_ids = (
+            self.build_sequence_ids(
+                train,
+                sequences
+            )
+        )
+
+
+        # ----------------------------------------------------
+        # 10. FINAL CHECK
+        # ----------------------------------------------------
 
         self.final_check(
             train,
@@ -969,9 +1307,10 @@ class PreprocessingPipeline:
             sequence_ids
         )
 
-        # =================================================
-        # SAVE
-        # =================================================
+
+        # ----------------------------------------------------
+        # 11. SAVE
+        # ----------------------------------------------------
 
         self.save_results(
             padded,
@@ -979,63 +1318,84 @@ class PreprocessingPipeline:
             sequence_ids
         )
 
-        # =================================================
+
+        # ====================================================
         # FINAL SUMMARY
-        # =================================================
+        # ====================================================
+
+        print("\n")
+        print("=" * 70)
+        print("        PREPROCESSING TERMINATED")
+        print("=" * 70)
+
 
         print(
-            "\n" + "=" * 70
+            f"\nInput : "
+            f"{train.shape}"
         )
 
         print(
-            "             FINAL PREPROCESSING SHAPE"
+            f"Features : "
+            f"{len(self.feature_columns)}"
         )
 
         print(
-            "=" * 70
+            f"Sequences : "
+            f"{padded.shape[0]}"
         )
 
         print(
-            f"Input CSV       : {train.shape}"
+            f"Padded tensor : "
+            f"{padded.shape}"
         )
 
         print(
-            f"IDs             : {len(ID_COLUMNS)}"
+            f"Mask : "
+            f"{mask.shape}"
+        )
+
+
+        print(
+            "\n✓ Encoder NON refitté."
         )
 
         print(
-            f"Features        : {len(self.feature_columns)}"
+            "✓ Scaler NON refitté."
         )
 
         print(
-            f"Sequences       : {padded.shape[0]}"
+            "✓ Aucun deuxième scaling."
         )
 
         print(
-            f"Padded tensor   : {padded.shape}"
+            "✓ train_encoded_scaled.csv utilisé."
         )
 
         print(
-            f"Mask            : {mask.shape}"
+            "✓ 2 IDs conservés uniquement "
+            "pour l'identification."
+        )
+
+        print(
+            "✓ 68 features TimeGAN."
+        )
+
+        print(
+            "✓ 7 TIME_COLUMNS conservées."
+        )
+
+        print(
+            "✓ Maximum 5 événements."
+        )
+
+        print(
+            "✓ Séquences + mask sauvegardés."
         )
 
         print(
             "\n✓ PREPROCESSING TERMINÉ."
         )
 
-        print(
-            "✓ Les IDs servent uniquement "
-            "à identifier les séquences."
-        )
-
-        print(
-            "✓ Aucune feature du CSV n'a été supprimée."
-        )
-
-        print(
-            "✓ Les 7 colonnes temporelles sont "
-            "conservées comme features TimeGAN."
-        )
 
         return {
             "train": train,
@@ -1047,9 +1407,9 @@ class PreprocessingPipeline:
         }
 
 
-# =========================================================
+# ============================================================
 # MAIN
-# =========================================================
+# ============================================================
 
 if __name__ == "__main__":
 

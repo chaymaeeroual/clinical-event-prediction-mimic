@@ -1,79 +1,121 @@
+# =========================================================
+# DATA ENCODER
+# =========================================================
+#
+# Objectif :
+#
+#   - Encoder les variables catégorielles
+#   - Conserver les IDs
+#   - Conserver les dates intactes
+#   - Construire un mapping GLOBAL pour clinical_event
+#   - Regrouper les catégories rares en "Other"
+#     pour les AUTRES variables catégorielles
+#
+# IMPORTANT :
+#
+# clinical_event = TARGET
+#
+# Donc :
+#
+#   DIALYSIS_START
+#
+# qui apparaît seulement 2 fois dans TRAIN
+# NE DOIT PAS devenir "Other".
+#
+# =========================================================
+
 import os
 import joblib
 import pandas as pd
 
-from config import CATEGORICAL_COLUMNS, TIME_COLUMNS
+from config import (
+    CATEGORICAL_COLUMNS,
+    TIME_COLUMNS,
+    ID_COLUMNS
+)
 
+
+# =========================================================
+# DATA ENCODER
+# =========================================================
 
 class DataEncoder:
 
-    def __init__(self, min_category_frequency=5):
-       
+    def __init__(
+        self,
+        min_category_frequency=5
+    ):
 
-        self.min_category_frequency = min_category_frequency
+        self.min_category_frequency = (
+            min_category_frequency
+        )
 
         self.category_mapping = {}
 
-    # =====================================================
-    # CONVERSION DES VARIABLES TEMPORELLES
-    # =====================================================
+        # -------------------------------------------------
+        # La cible n'est PAS regroupée en Other
+        # -------------------------------------------------
 
-    def _convert_time_columns(self, dataframe):
-
-        dataframe = dataframe.copy()
-
-        for column in TIME_COLUMNS:
-
-            if column not in dataframe.columns:
-                print(
-                    f"Warning : colonne temporelle '{column}' absente."
-                )
-                continue
-
-            parsed = pd.to_datetime(
-                dataframe[column],
-                errors="coerce"
-            )
-
-            # Conversion en secondes depuis epoch
-            dataframe[column] = (
-                parsed.astype("int64").astype(float) / 1e9
-            )
-
-            # Remettre les dates invalides à NaN
-            dataframe.loc[
-                parsed.isna(),
-                column
-            ] = float("nan")
-
-        return dataframe
+        self.target_columns = [
+            "clinical_event"
+        ]
 
     # =====================================================
     # FIT
     # =====================================================
 
-    def fit(self, dataframe):
+    def fit(
+        self,
+        dataframe
+    ):
 
         dataframe = dataframe.copy()
 
-        print("\n========== DATA ENCODER : FIT ==========")
+        print(
+            "\n" + "=" * 70
+        )
 
-        # Conversion des dates
-        dataframe = self._convert_time_columns(dataframe)
+        print(
+            "                 DATA ENCODER : FIT"
+        )
+
+        print(
+            "=" * 70
+        )
+
+        # =================================================
+        # Vérification
+        # =================================================
+
+        for column in ID_COLUMNS:
+
+            if column not in dataframe.columns:
+
+                raise ValueError(
+                    f"ID manquant : {column}"
+                )
+
+        # =================================================
+        # Variables catégorielles
+        # =================================================
 
         for column in CATEGORICAL_COLUMNS:
 
             if column not in dataframe.columns:
 
                 print(
-                    f"Warning : colonne catégorielle "
+                    f"WARNING : colonne catégorielle "
                     f"'{column}' absente."
                 )
 
                 continue
 
+            print(
+                f"\n→ {column}"
+            )
+
             # -------------------------------------------------
-            # Valeurs manquantes
+            # Valeurs
             # -------------------------------------------------
 
             values = (
@@ -82,69 +124,171 @@ class DataEncoder:
                 .astype(str)
             )
 
-            # -------------------------------------------------
-            # Fréquence des catégories
-            # -------------------------------------------------
-
             counts = values.value_counts()
 
-            # Catégories suffisamment fréquentes
-            top_categories = counts[
-                counts >= self.min_category_frequency
-            ].index.tolist()
+            # =================================================
+            # CAS 1 :
+            # clinical_event
+            # =================================================
+            #
+            # IMPORTANT :
+            #
+            # On conserve TOUTES les classes.
+            #
+            # Exemple TRAIN :
+            #
+            # DIALYSIS_START = 2
+            #
+            # même si fréquence < 5,
+            # elle reste une vraie classe.
+            #
+            # =================================================
+
+            if column in self.target_columns:
+
+                unique_categories = sorted(
+                    values.unique()
+                )
+
+                mapping = {
+                    category: code
+                    for code, category
+                    in enumerate(
+                        unique_categories
+                    )
+                }
+
+                self.category_mapping[
+                    column
+                ] = mapping
+
+                print(
+                    "   TYPE : TARGET"
+                )
+
+                print(
+                    f"   Classes : "
+                    f"{len(mapping)}"
+                )
+
+                for category, code in mapping.items():
+
+                    print(
+                        f"      {category:<40} "
+                        f"-> {code}"
+                    )
+
+                continue
+
+            # =================================================
+            # CAS 2 :
+            # variables catégorielles normales
+            # =================================================
 
             # -------------------------------------------------
-            # Construction du mapping
+            # Catégories fréquentes
+            # -------------------------------------------------
+
+            top_categories = (
+                counts[
+                    counts >=
+                    self.min_category_frequency
+                ]
+                .index
+                .tolist()
+            )
+
+            # -------------------------------------------------
+            # Mapping
             # -------------------------------------------------
 
             mapping = {}
 
             code = 0
 
+            # -------------------------------------------------
             # Catégories fréquentes
+            # -------------------------------------------------
+
             for category in top_categories:
 
-                # On réserve Unknown et Other
-                # pour éviter les conflits
-                if category not in ["Unknown", "Other"]:
+                if category in [
+                    "Unknown",
+                    "Other"
+                ]:
 
-                    mapping[category] = code
-                    code += 1
+                    continue
+
+                mapping[
+                    category
+                ] = code
+
+                code += 1
 
             # -------------------------------------------------
             # Other
             # -------------------------------------------------
 
-            mapping["Other"] = code
+            mapping[
+                "Other"
+            ] = code
+
             code += 1
 
             # -------------------------------------------------
             # Unknown
             # -------------------------------------------------
 
-            mapping["Unknown"] = code
-
-            self.category_mapping[column] = mapping
+            mapping[
+                "Unknown"
+            ] = code
 
             # -------------------------------------------------
-            # Informations
+            # Sauvegarde mapping
+            # -------------------------------------------------
+
+            self.category_mapping[
+                column
+            ] = mapping
+
+            # -------------------------------------------------
+            # Statistiques
             # -------------------------------------------------
 
             rare_count = len(
                 counts[
-                    counts < self.min_category_frequency
+                    counts <
+                    self.min_category_frequency
                 ]
             )
 
             print(
-                f"{column:25s} | "
-                f"catégories totales={len(counts):4d} | "
-                f"conservées={len(top_categories):4d} | "
-                f"regroupées Other={rare_count:4d} | "
-                f"codes={len(mapping):4d}"
+                "   TYPE : CATEGORICAL"
             )
 
-        print("\nFit terminé.")
+            print(
+                f"   Catégories originales : "
+                f"{len(counts)}"
+            )
+
+            print(
+                f"   Catégories conservées : "
+                f"{len(top_categories)}"
+            )
+
+            print(
+                f"   Catégories rares → Other : "
+                f"{rare_count}"
+            )
+
+            print(
+                f"   Codes finaux : "
+                f"{len(mapping)}"
+            )
+
+        print(
+            "\n✓ Encoder FIT terminé."
+        )
 
         return self
 
@@ -152,29 +296,59 @@ class DataEncoder:
     # TRANSFORM
     # =====================================================
 
-    def transform(self, dataframe):
+    def transform(
+        self,
+        dataframe
+    ):
 
         dataframe = dataframe.copy()
 
-        print("\n========== DATA ENCODER : TRANSFORM ==========")
+        print(
+            "\n" + "=" * 70
+        )
 
-        # -------------------------------------------------
-        # Dates
-        # -------------------------------------------------
+        print(
+            "              DATA ENCODER : TRANSFORM"
+        )
 
-        dataframe = self._convert_time_columns(dataframe)
+        print(
+            "=" * 70
+        )
 
-        # -------------------------------------------------
+        # =================================================
+        # IDs
+        # =================================================
+
+        for column in ID_COLUMNS:
+
+            if column not in dataframe.columns:
+
+                raise ValueError(
+                    f"ID manquant : {column}"
+                )
+
+        # =================================================
+        # IMPORTANT :
+        #
+        # NE PAS CONVERTIR TIME_COLUMNS ICI.
+        #
+        # Les dates restent datetime/string.
+        #
+        # Le DataScaler s'en chargera.
+        #
+        # =================================================
+
+        # =================================================
         # Variables catégorielles
-        # -------------------------------------------------
+        # =================================================
 
         for column in CATEGORICAL_COLUMNS:
 
             if column not in dataframe.columns:
 
                 print(
-                    f"Warning : colonne catégorielle "
-                    f"'{column}' absente pendant transform."
+                    f"WARNING : colonne "
+                    f"'{column}' absente."
                 )
 
                 continue
@@ -182,78 +356,132 @@ class DataEncoder:
             if column not in self.category_mapping:
 
                 raise ValueError(
-                    f"Encoder non fit pour la colonne : {column}"
+                    f"Encoder non fitted pour : "
+                    f"{column}"
                 )
 
-            mapping = self.category_mapping[column]
+            mapping = (
+                self.category_mapping[
+                    column
+                ]
+            )
 
-            # Valeurs manquantes
             values = (
                 dataframe[column]
                 .fillna("Unknown")
                 .astype(str)
             )
 
-            # -------------------------------------------------
-            # Mapping des catégories
-            # -------------------------------------------------
-
-            # Si la catégorie existe dans le mapping :
-            #      utiliser son code
-            #
-            # Sinon :
-            #      utiliser le code de Other
-            #
-            other_code = mapping["Other"]
-            unknown_code = mapping["Unknown"]
-
             encoded_values = []
 
-            for value in values:
+            # =================================================
+            # TARGET clinical_event
+            # =================================================
 
-                # Valeur manquante
-                if value == "Unknown":
+            if column in self.target_columns:
 
-                    encoded_values.append(unknown_code)
+                for value in values:
 
-                # Catégorie connue
-                elif value in mapping:
+                    if value not in mapping:
+
+                        raise ValueError(
+                            "\nNouvelle classe "
+                            "clinical_event détectée.\n"
+                            f"Valeur : {value}\n"
+                            f"Mapping TRAIN : "
+                            f"{list(mapping.keys())}\n\n"
+                            "Une nouvelle classe clinique "
+                            "ne doit pas être automatiquement "
+                            "convertie en Other."
+                        )
 
                     encoded_values.append(
                         mapping[value]
                     )
 
-                # Catégorie inconnue / rare
-                else:
+            # =================================================
+            # AUTRES VARIABLES
+            # =================================================
 
-                    encoded_values.append(
-                        other_code
-                    )
+            else:
 
-            dataframe[column] = encoded_values
+                other_code = mapping[
+                    "Other"
+                ]
 
-            # Type entier
-            dataframe[column] = (
-                dataframe[column]
-                .astype(int)
+                unknown_code = mapping[
+                    "Unknown"
+                ]
+
+                for value in values:
+
+                    # -----------------------------------------
+                    # Missing
+                    # -----------------------------------------
+
+                    if value == "Unknown":
+
+                        encoded_values.append(
+                            unknown_code
+                        )
+
+                    # -----------------------------------------
+                    # Known
+                    # -----------------------------------------
+
+                    elif value in mapping:
+
+                        encoded_values.append(
+                            mapping[value]
+                        )
+
+                    # -----------------------------------------
+                    # Unknown category
+                    # -----------------------------------------
+
+                    else:
+
+                        encoded_values.append(
+                            other_code
+                        )
+
+            # =================================================
+            # Conversion
+            # =================================================
+
+            dataframe[
+                column
+            ] = pd.Series(
+                encoded_values,
+                index=dataframe.index,
+                dtype="int64"
             )
 
-        print("Transform terminé.")
+        print(
+            "✓ Transform terminé."
+        )
 
         return dataframe
 
     # =====================================================
-    # FIT + TRANSFORM
+    # FIT TRANSFORM
     # =====================================================
 
-    def fit_transform(self, dataframe):
+    def fit_transform(
+        self,
+        dataframe
+    ):
 
-        self.fit(dataframe)
+        self.fit(
+            dataframe
+        )
 
-        return self.transform(dataframe)
+        return self.transform(
+            dataframe
+        )
 
     # =====================================================
-    # RECUPERER LES COLONNES ENCODEES
+    # GET ENCODED COLUMNS
     # =====================================================
 
     def get_encoded_columns(self):
@@ -265,83 +493,153 @@ class DataEncoder:
         ]
 
     # =====================================================
-    # AFFICHER LES MAPPINGS
+    # SHOW MAPPINGS
     # =====================================================
 
     def show_mappings(self):
 
-        print("\n========== CATEGORY MAPPINGS ==========")
+        print(
+            "\n" + "=" * 70
+        )
 
-        for column, mapping in self.category_mapping.items():
+        print(
+            "              CATEGORY MAPPINGS"
+        )
 
-            print(f"\n{column}:")
+        print(
+            "=" * 70
+        )
 
-            for category, code in mapping.items():
+        for column, mapping in (
+            self.category_mapping.items()
+        ):
+
+            print(
+                f"\n{column}:"
+            )
+
+            for category, code in (
+                mapping.items()
+            ):
 
                 print(
-                    f"    {category} -> {code}"
+                    f"    {category:<40} -> {code}"
                 )
 
     # =====================================================
     # SAVE
     # =====================================================
 
-    def save(self, path):
+    def save(
+        self,
+        path
+    ):
 
-        os.makedirs(
-            os.path.dirname(path)
-            if os.path.dirname(path)
-            else ".",
-            exist_ok=True
+        directory = os.path.dirname(
+            path
         )
+
+        if directory:
+
+            os.makedirs(
+                directory,
+                exist_ok=True
+            )
 
         joblib.dump(
             {
-                "category_mapping": self.category_mapping,
-                "min_category_frequency": (
-                    self.min_category_frequency
-                ),
+                "category_mapping":
+                    self.category_mapping,
+
+                "min_category_frequency":
+                    self.min_category_frequency,
+
+                "target_columns":
+                    self.target_columns,
+
+                "categorical_columns":
+                    list(
+                        CATEGORICAL_COLUMNS
+                    ),
+
+                "time_columns":
+                    list(
+                        TIME_COLUMNS
+                    ),
+
+                "id_columns":
+                    list(
+                        ID_COLUMNS
+                    )
             },
             path
         )
 
         print(
-            f"\nEncoder sauvegardé : {path}"
+            f"\n✓ Encoder sauvegardé : "
+            f"{path}"
         )
 
     # =====================================================
     # LOAD
     # =====================================================
 
-    def load(self, path):
+    def load(
+        self,
+        path
+    ):
 
-        data = joblib.load(path)
+        data = joblib.load(
+            path
+        )
 
         self.category_mapping = (
-            data["category_mapping"]
+            data[
+                "category_mapping"
+            ]
         )
 
         self.min_category_frequency = (
-            data["min_category_frequency"]
+            data[
+                "min_category_frequency"
+            ]
+        )
+
+        self.target_columns = (
+            data.get(
+                "target_columns",
+                ["clinical_event"]
+            )
         )
 
         print(
-            f"\nEncoder chargé : {path}"
+            f"\n✓ Encoder chargé : "
+            f"{path}"
         )
 
         return self
 
 
 # =========================================================
-# TEST RAPIDE
+# TEST
 # =========================================================
 
 if __name__ == "__main__":
 
-    from config import ID_COLUMNS
+    print(
+        "\n" + "=" * 70
+    )
+
+    print(
+        "                 ENCODER TEST"
+    )
+
+    print(
+        "=" * 70
+    )
 
     # -----------------------------------------------------
-    # Chargement TRAIN
+    # TRAIN
     # -----------------------------------------------------
 
     train_df = pd.read_csv(
@@ -349,29 +647,86 @@ if __name__ == "__main__":
     )
 
     print(
-        f"\nShape avant encoding : "
+        f"\nTrain shape : "
         f"{train_df.shape}"
     )
 
     # -----------------------------------------------------
-    # Création encoder
+    # Encoder
     # -----------------------------------------------------
 
     encoder = DataEncoder(
         min_category_frequency=5
     )
 
+    train_encoded = (
+        encoder.fit_transform(
+            train_df
+        )
+    )
+
     # -----------------------------------------------------
-    # FIT + TRANSFORM
+    # Mapping
     # -----------------------------------------------------
 
-    encoded_df = encoder.fit_transform(
-        train_df
+    encoder.show_mappings()
+
+    # -----------------------------------------------------
+    # Vérification clinical_event
+    # -----------------------------------------------------
+
+    print(
+        "\n" + "=" * 70
     )
 
     print(
-        f"Shape après encoding : "
-        f"{encoded_df.shape}"
+        "        CLINICAL EVENT CHECK"
+    )
+
+    print(
+        "=" * 70
+    )
+
+    event_mapping = (
+        encoder.category_mapping[
+            "clinical_event"
+        ]
+    )
+
+    print(
+        "\nMapping final :"
+    )
+
+    for event, code in (
+        event_mapping.items()
+    ):
+
+        print(
+            f"  {event:<40} -> {code}"
+        )
+
+    if len(event_mapping) != 6:
+
+        raise ValueError(
+            "\nERREUR : "
+            "clinical_event doit contenir "
+            "exactement 6 classes."
+        )
+
+    if "DIALYSIS_START" not in event_mapping:
+
+        raise ValueError(
+            "\nERREUR : "
+            "DIALYSIS_START doit être conservé "
+            "comme vraie classe."
+        )
+
+    print(
+        "\n✓ 6 classes clinical_event conservées."
+    )
+
+    print(
+        "✓ DIALYSIS_START conservé."
     )
 
     # -----------------------------------------------------
@@ -380,38 +735,49 @@ if __name__ == "__main__":
 
     for column in ID_COLUMNS:
 
-        if column not in encoded_df.columns:
+        if column not in train_encoded.columns:
 
             raise ValueError(
-                f"[ERREUR] Colonne ID "
-                f"'{column}' disparue après encoding."
+                f"ID disparu : {column}"
             )
 
     print(
-        f"\nColonnes ID préservées : "
-        f"{ID_COLUMNS}"
+        f"\n✓ IDs conservés : {ID_COLUMNS}"
     )
 
     # -----------------------------------------------------
-    # Afficher les mappings
+    # Vérification dates
     # -----------------------------------------------------
 
-    encoder.show_mappings()
+    for column in TIME_COLUMNS:
 
-    # -----------------------------------------------------
-    # Nombre de colonnes catégorielles
-    # -----------------------------------------------------
+        if column not in train_encoded.columns:
+
+            raise ValueError(
+                f"TIME_COLUMN disparue : {column}"
+            )
 
     print(
-        "\nNombre de colonnes catégorielles "
-        f"encodées : "
-        f"{len(encoder.get_encoded_columns())}"
+        f"✓ {len(TIME_COLUMNS)} "
+        "colonnes temporelles conservées."
     )
 
     # -----------------------------------------------------
-    # Sauvegarde
+    # Save
     # -----------------------------------------------------
 
     encoder.save(
         "artifacts/encoder.pkl"
+    )
+
+    print(
+        "\n" + "=" * 70
+    )
+
+    print(
+        "                  ENCODER OK"
+    )
+
+    print(
+        "=" * 70
     )
