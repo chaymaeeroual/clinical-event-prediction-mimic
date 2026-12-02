@@ -1,0 +1,27 @@
+{
+    "bootstrap": true,
+    "ccp_alpha": 0.0,
+    "class_weight": {
+        "0": 45.333333333333336,
+        "1": 0.530214424951267,
+        "2": 9.066666666666666,
+        "3": 0.3261390887290168,
+        "4": 1.2252252252252251,
+        "5": 10.074074074074074
+    },
+    "criterion": "gini",
+    "max_depth": 8,
+    "max_features": "sqrt",
+    "max_leaf_nodes": null,
+    "max_samples": null,
+    "min_impurity_decrease": 0.0,
+    "min_samples_leaf": 3,
+    "min_samples_split": 8,
+    "min_weight_fraction_leaf": 0.0,
+    "n_estimators": 500,
+    "n_jobs": -1,
+    "oob_score": false,
+    "random_state": 42,
+    "verbose": 0,
+    "warm_start": false
+}

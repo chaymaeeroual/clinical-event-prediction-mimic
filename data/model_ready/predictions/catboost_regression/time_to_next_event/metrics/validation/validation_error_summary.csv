@@ -1,0 +1,5 @@
+metric,value
+mean_absolute_error_seconds,277398.78212084057
+median_absolute_error_seconds,215578.45743636042
+maximum_absolute_error_seconds,2088776.3818868129
+minimum_absolute_error_seconds,11417.494974439032

@@ -1,0 +1,55 @@
+{
+    "model": "LightGBMRegressor",
+    "target": "y_time_seconds",
+    "objective": "regression_l1",
+    "dataset": "validation",
+    "train_samples": 544,
+    "validation_samples": 111,
+    "n_features": 66,
+    "best_iteration": 166,
+    "rules": {
+        "augmentation": false,
+        "smote": false,
+        "scaling": false,
+        "sequences": false,
+        "test_used": false,
+        "train_used_for_training": true,
+        "validation_used_for_selection": true
+    },
+    "metrics": {
+        "mae_seconds": 271762.54043896374,
+        "mae_hours": 75.48959456637881,
+        "rmse_seconds": 444464.31816432875,
+        "rmse_hours": 123.46231060120243,
+        "median_absolute_error_seconds": 173107.1787559069,
+        "median_absolute_error_hours": 48.085327432196365,
+        "r2": -0.07041044609686575,
+        "mape_percent": 16442.36392670732,
+        "smape_percent": 106.69292172084133
+    },
+    "target_statistics": {
+        "train_min_seconds": 0.0,
+        "train_max_seconds": 64103600.0,
+        "train_mean_seconds": 6168643.852941177,
+        "train_median_seconds": 4710600.0,
+        "validation_min_seconds": 0.0,
+        "validation_max_seconds": 2343300.0,
+        "validation_mean_seconds": 329728.1081081081,
+        "validation_median_seconds": 182293.0
+    },
+    "parameters": {
+        "objective": "regression_l1",
+        "n_estimators": 2000,
+        "learning_rate": 0.03,
+        "num_leaves": 15,
+        "max_depth": 6,
+        "min_child_samples": 15,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "reg_alpha": 0.1,
+        "reg_lambda": 1.0,
+        "random_state": 42,
+        "n_jobs": -1,
+        "verbosity": -1
+    }
+}

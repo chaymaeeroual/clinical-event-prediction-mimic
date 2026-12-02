@@ -1,0 +1,17 @@
+{
+    "model": "CatBoostRegressor",
+    "target": "y_time_seconds",
+    "train_samples": 544,
+    "validation_samples": 111,
+    "n_features": 66,
+    "best_iteration": 291,
+    "mae_seconds": 277398.78212084057,
+    "mae_hours": 77.05521725578905,
+    "rmse_seconds": 409134.0569719158,
+    "rmse_hours": 113.6483491588655,
+    "median_absolute_error_seconds": 215578.45743636042,
+    "median_absolute_error_hours": 59.88290484343345,
+    "r2": 0.09299892702644352,
+    "mape_percent": 28953.965579346885,
+    "smape_percent": 101.60983938790393
+}

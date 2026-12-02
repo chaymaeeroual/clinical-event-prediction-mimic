@@ -1,0 +1,40 @@
+{
+    "model": "DecisionTreeClassifier",
+    "target": "next_clinical_event",
+    "dataset": "validation",
+    "n_train_samples": 544,
+    "n_validation_samples": 111,
+    "n_features": 66,
+    "classes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+    ],
+    "accuracy": 0.4144144144144144,
+    "balanced_accuracy": 0.30507042253521127,
+    "macro_precision": 0.2516901408450704,
+    "macro_recall": 0.30507042253521127,
+    "macro_f1": 0.2025724598260113,
+    "weighted_f1": 0.38248311085159986,
+    "parameters": {
+        "criterion": "gini",
+        "splitter": "best",
+        "max_depth": 6,
+        "min_samples_split": 10,
+        "min_samples_leaf": 5,
+        "max_features": null,
+        "class_weight": "balanced",
+        "random_state": 42
+    },
+    "class_weights": {
+        "0": 45.333333333333336,
+        "1": 0.530214424951267,
+        "2": 9.066666666666666,
+        "3": 0.3261390887290168,
+        "4": 1.2252252252252251,
+        "5": 10.074074074074074
+    }
+}

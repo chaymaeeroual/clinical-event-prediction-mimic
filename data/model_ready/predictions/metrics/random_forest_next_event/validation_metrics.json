@@ -1,0 +1,11 @@
+{
+    "dataset": "VALIDATION",
+    "n_samples": 111,
+    "n_features": 66,
+    "accuracy": 0.6396396396396397,
+    "balanced_accuracy": 0.2,
+    "macro_precision": 0.12792792792792793,
+    "macro_recall": 0.2,
+    "macro_f1": 0.15604395604395604,
+    "weighted_f1": 0.49905949905949903
+}
