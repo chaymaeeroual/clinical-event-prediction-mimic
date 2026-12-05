@@ -53,17 +53,7 @@ pip install -r requirements.txt
 
 Run order: data_pipeline → preprocessing_pipeline → augmentation_pipeline → model. Scripts import each other by file name, so run each one from inside its own folder.
 
-Known limitations
-Very small dataset (MIMIC-IV Demo): scores are fragile and rare classes are poorly predicted.
-Training data is on a raw scale while the saved validation/test CSVs are MinMax-scaled; models must be evaluated after inverting the scaling with artifacts/scaler.pkl.
-TimeGAN keeps the feature means but exaggerates correlations between variables.
-Roadmap
 
-Docker, CI, experiment tracking (MLflow), drift monitoring, cloud deployment, evaluation on the full MIMIC-IV.
-
-Data and license
-
-Data: MIMIC-IV Clinical Database Demo (PhysioNet, Open Database License). Please cite the MIMIC-IV paper (Johnson et al., 2023) if you reuse it. Code: add a LICENSE file (for example MIT) before publishing.
 
 Author
 
